@@ -3,9 +3,10 @@ langchain
 langchain-core
 langchain-groq
 langchain-openrouter
-langchain-ollama
 tavily-python
 requests
 beautifulsoup4
 python-dotenv
 rich
+langchain-mistralai
+langchain-cohere
