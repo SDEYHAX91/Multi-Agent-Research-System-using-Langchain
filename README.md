@@ -94,7 +94,7 @@ ResearchScribe is a multi-agent pipeline. Sign in, enter a topic; each agent han
       * Mistral API Key
       * Groq API Key
       * Openrouter API Key
-      * Ollama API Key
+      * Cohere API Key
 - Optional: You can use at least one LLM Providers if you desire (OpenAI, Anthropic, Gemini, etc).
 
 ### Installation
@@ -117,7 +117,7 @@ TAVILY_API_KEY=your_key
 GROQ_API_KEY=your_key
 OPENROUTER_API_KEY=your_key
 MISTRAL_API_KEY=your_key
-OLLAMA_API_KEY=your_key
+COHERE_API_KEY=your_key
 
 # Account and History stored in Turso Database. For that, add these below to the .env file
 TURSO_AUTH_TOKEN
@@ -191,7 +191,7 @@ Streamlit — web interface
 LangChain — agent and model orchestration
 Tavily — web search
 BeautifulSoup — page scraping
-Mistral, Groq, OpenRouter, Ollama — language model providers
+Mistral, Groq, OpenRouter, Cohere — language model providers
 Turso / SQLite — accounts and research history storage
 
 ## 🗺️ Roadmap
@@ -206,3 +206,7 @@ Turso / SQLite — accounts and research history storage
 ## 🤝 Contributing
 
 Contributions are welcome. Fork the repo, create a feature branch, and open a pull request.
+
+## Updates So Far
+
+07/12/2026 - Updated the critic chain (replaced Nemotron Super to Command A+ from Cohere since Ollama cloud models are not free)
