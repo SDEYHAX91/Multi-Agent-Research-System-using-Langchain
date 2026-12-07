@@ -5,7 +5,7 @@ import re
 import threading
 import time
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from dotenv import load_dotenv
 from langchain.chat_models import init_chat_model
@@ -36,7 +36,7 @@ PROVIDERS: Dict[str, Dict[str, Any]] = {
     "groq": {"env": [["GROQ_API_KEY"]], "pkg": "langchain-groq"},
     "mistralai": {"env": [["MISTRAL_API_KEY"]], "pkg": "langchain-mistralai"},
     "openrouter": {"env": [["OPENROUTER_API_KEY"]], "pkg": "langchain-openrouter"},
-    "ollama": {"env": [], "pkg": "langchain-ollama"},
+    "cohere": {"env": [["COHERE_API_KEY"]], "pkg": "langchain-cohere"},
 }
 
 @dataclass(eq=False)
@@ -45,54 +45,19 @@ class ModelSpec:
     model: str
     enabled: bool = True
     extra: Dict[str, Any] = field(default_factory=dict)  # extra kwargs for init_chat_model
-    builder: Optional[Callable[["ModelSpec", float], BaseChatModel]] = None  # custom constructor
 
     @property
     def key(self) -> str:
         return f"{self.provider}:{self.model}"
 
 
-def _build_mistral(spec: ModelSpec, temperature: float) -> BaseChatModel:
-    from langchain_mistralai import ChatMistralAI
-
-    return ChatMistralAI(model=spec.model, temperature=temperature)
-
-
-def _build_ollama(spec: ModelSpec, temperature: float) -> BaseChatModel:
-    """Use Ollama Cloud when a key is configured, otherwise use local Ollama."""
-    from langchain_ollama import ChatOllama
-
-    api_key = os.getenv("OLLAMA_API_KEY", "").strip()
-    base_url = os.getenv("OLLAMA_BASE_URL", "").strip()
-    kwargs: Dict[str, Any] = {}
-
-    if api_key:
-        base_url = base_url or "https://ollama.com"
-        if "ollama.com" in base_url:
-            # The :cloud suffix is the Ollama CLI alias; direct cloud API uses
-            # the canonical model name (as in Ollama's API examples).
-            model = {
-                "nemotron-3-super:cloud": "nemotron-3-super",
-                "gemma4:31b-cloud": "gemma4:31b",
-            }.get(spec.model, spec.model)
-        else:
-            model = spec.model
-        kwargs["client_kwargs"] = {"headers": {"Authorization": f"Bearer {api_key}"}}
-    else:
-        base_url = base_url or "http://localhost:11434"
-        model = spec.model
-
-    return ChatOllama(model=model, temperature=temperature, base_url=base_url, **kwargs)
-
-
 # Order = priority. The first usable model is always tried first, so the app
 # returns to the primary model as soon as its cooldown has expired.
 DEFAULT_CHAIN: List[ModelSpec] = [
-    ModelSpec("mistralai", "ministral-14b-2512", builder=_build_mistral),
+    ModelSpec("mistralai", "ministral-14b-2512"),
     ModelSpec("groq", "openai/gpt-oss-120b"),
     ModelSpec("openrouter", "openai/gpt-oss-120b"),
-    ModelSpec("ollama", "nemotron-3-super:cloud", builder=_build_ollama),
-    ModelSpec("ollama", "gemma4:31b-cloud", builder=_build_ollama),
+    ModelSpec("cohere", "command-a-plus-05-2026"),
 ]
 
 
@@ -105,22 +70,12 @@ _MODELS_BY_NAME = {
     "ministral": ("mistralai", "ministral-14b-2512"),
     "gpt120_groq": ("groq", "openai/gpt-oss-120b"),
     "gpt120_or": ("openrouter", "openai/gpt-oss-120b"),
-    "nemotron_ollama": ("ollama", "nemotron-3-super:cloud"),
-    "gemma4_ollama": ("ollama", "gemma4:31b-cloud"),
+    "commandaplus_cohere": ("cohere", "command-a-plus-05-2026"),
 }
 
 
 def _chain(*names: str) -> List[ModelSpec]:
-    specs = []
-    for n in names:
-        provider, model = _MODELS_BY_NAME[n]
-        if provider == "mistralai":
-            specs.append(ModelSpec(provider, model, builder=_build_mistral))
-        elif provider == "ollama":
-            specs.append(ModelSpec(provider, model, builder=_build_ollama))
-        else:
-            specs.append(ModelSpec(provider, model))
-    return specs
+    return [ModelSpec(*_MODELS_BY_NAME[n]) for n in names]
 
 
 ROLE_CHAINS: Dict[str, List[ModelSpec]] = {
@@ -128,7 +83,7 @@ ROLE_CHAINS: Dict[str, List[ModelSpec]] = {
     "search": _chain("ministral", "gpt20_groq"),
     "reader": _chain("gpt120_groq", "gpt20_groq"),
     "writer": _chain("gpt120_or", "gpt20_or"),
-    "critic": _chain("nemotron_ollama", "gemma4_ollama"),
+    "critic": _chain("commandaplus_cohere"),
 }
 
 
@@ -331,15 +286,12 @@ class _Registry:
     def _get_model(self, spec: ModelSpec) -> BaseChatModel:
         model = self._models.get((spec.key, self.temperature))
         if model is None:
-            if spec.builder:
-                model = spec.builder(spec, self.temperature)
-            else:
-                model = init_chat_model(
-                    model=spec.model,
-                    model_provider=spec.provider,
-                    temperature=self.temperature,
-                    **spec.extra,
-                )
+            model = init_chat_model(
+                model=spec.model,
+                model_provider=spec.provider,
+                temperature=self.temperature,
+                **spec.extra,
+            )
             self._models[(spec.key, self.temperature)] = model
         return model
 
